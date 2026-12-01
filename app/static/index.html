@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Server Monitor</title>
+  <style>
+    body {
+      font-family: system-ui, sans-serif;
+      margin: 0;
+      padding: 16px;
+      background: #111318;
+      color: #f3f4f6;
+    }
+    .tabs {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 16px;
+      flex-wrap: wrap;
+    }
+    .tab-btn {
+      padding: 10px 14px;
+      border: 1px solid #2d3340;
+      background: #1b202b;
+      color: #f3f4f6;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 14px;
+    }
+    .tab-btn.active {
+      background: #2563eb;
+      border-color: #2563eb;
+      font-weight: 600;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(155px, 1fr));
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+    .card, .box {
+      background: #1b202b;
+      border: 1px solid #2a303c;
+      border-radius: 10px;
+      padding: 14px;
+      margin-bottom: 10px;
+    }
+    .label {
+      font-size: 12px;
+      color: #9ca3af;
+      margin-bottom: 6px;
+    }
+    .value {
+      font-size: 19px;
+      font-weight: 700;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      background: #1b202b;
+      border-radius: 10px;
+      overflow: hidden;
+      font-size: 13px;
+    }
+    th, td {
+      padding: 10px;
+      text-align: left;
+      border-bottom: 1px solid #2a303c;
+    }
+    th {
+      color: #9ca3af;
+      font-weight: 600;
+    }
+    .section-title {
+      margin: 14px 0 8px;
+      font-size: 15px;
+      color: #d1d5db;
+    }
+  </style>
+</head>
+<body>
+  <h2>Server Monitor</h2>
+
+  <div class="tabs">
+    <button class="tab-btn active" data-tab="overview">Résumé</button>
+    <button class="tab-btn" data-tab="cpu">CPU</button>
+    <button class="tab-btn" data-tab="memory-disk">RAM & Disque</button>
+    <button class="tab-btn" data-tab="network">Réseau</button>
+    <button class="tab-btn" data-tab="processes">Processus</button>
+    <button class="tab-btn" data-tab="sensors">Capteurs</button>
+  </div>
+
+  <div id="content">Chargement...</div>
+
+  <script>
+    const ENDPOINTS = {
+      "overview": "/api/v1/overview",
+      "cpu": "/api/v1/cpu",
+      "memory-disk": "/api/v1/memory-disk",
+      "network": "/api/v1/network",
+      "processes": "/api/v1/processes?limit=30&sort_by=cpu",
+      "sensors": "/api/v1/sensors",
+    };
+
+    let currentTab = "overview";
+
+    function formatBytes(bytes) {
+      const b = bytes || 0;
+      if (b >= 1024 ** 3) return `${(b / 1024 ** 3).toFixed(2)} Go`;
+      if (b >= 1024 ** 2) return `${(b / 1024 ** 2).toFixed(1)} Mo`;
+      if (b >= 1024) return `${(b / 1024).toFixed(1)} Ko`;
+      return `${b} o`;
+    }
+
+    function formatRate(bps) {
+      return `${formatBytes(bps)}/s`;
+    }
+
+    function formatUptime(sec) {
+      const s = sec || 0;
+      const j = Math.floor(s / 86400);
+      const h = Math.floor((s % 86400) / 3600);
+      const m = Math.floor((s % 3600) / 60);
+      return `${j}j ${h}h ${m}m`;
+    }
+
+    function renderOverview(d) {
+      document.getElementById("content").innerHTML = `
+        <div class="grid">
+          <div class="card"><div class="label">CPU</div><div class="value">${d.cpu_percent}%</div></div>
+          <div class="card"><div class="label">RAM</div><div class="value">${d.ram_percent}%</div><div class="label">${formatBytes(d.ram_used_bytes)} / ${formatBytes(d.ram_total_bytes)}</div></div>
+          <div class="card"><div class="label">Disque (/)</div><div class="value">${d.disk_root_percent}%</div><div class="label">Libre : ${formatBytes(d.disk_root_free_bytes)}</div></div>
+          <div class="card"><div class="label">Charge (1m / 5m / 15m)</div><div class="value">${d.load_1m}</div><div class="label">${d.load_5m} / ${d.load_15m}</div></div>
+          <div class="card"><div class="label">Uptime</div><div class="value">${formatUptime(d.uptime_seconds)}</div></div>
+          <div class="card"><div class="label">Processus / Users</div><div class="value">${d.process_count} / ${d.users_count}</div></div>
+        </div>
+      `;
+    }
+
+    function renderCpu(d) {
+      const cores = (d.per_cpu_percent || [])
+        .map((v, i) => `<div class="card"><div class="label">Cœur ${i}</div><div class="value">${v}%</div></div>`)
+        .join("");
+
+      document.getElementById("content").innerHTML = `
+        <div class="grid">
+          <div class="card"><div class="label">CPU Global</div><div class="value">${d.total_percent}%</div></div>
+          <div class="card"><div class="label">Fréquence</div><div class="value">${Math.round(d.freq_mhz || 0)} MHz</div></div>
+          <div class="card"><div class="label">Cœurs</div><div class="value">${d.logical_cores} log. / ${d.physical_cores} phys.</div></div>
+          <div class="card"><div class="label">Load (1m)</div><div class="value">${(d.load_avg?.[0] ?? 0).toFixed(2)}</div></div>
+        </div>
+        <div class="grid">${cores}</div>
+      `;
+    }
+
+    function renderMemoryDisk(d) {
+      const ram = d.ram || {};
+      const swap = d.swap || {};
+      const io = d.disk_io || {};
+      const parts = (d.partitions || []).map((p) => `
+        <div class="box">
+          <strong>${p.mountpoint}</strong> <span class="label">(${p.device} · ${p.fstype})</span><br />
+          Utilisation : <strong>${p.percent}%</strong> — ${formatBytes(p.used_bytes)} / ${formatBytes(p.total_bytes)} (Libre : ${formatBytes(p.free_bytes)})
+        </div>
+      `).join("");
+
+      document.getElementById("content").innerHTML = `
+        <div class="grid">
+          <div class="card"><div class="label">RAM</div><div class="value">${ram.percent || 0}%</div><div class="label">${formatBytes(ram.used_bytes)} / ${formatBytes(ram.total_bytes)}</div></div>
+          <div class="card"><div class="label">Swap</div><div class="value">${swap.percent || 0}%</div><div class="label">${formatBytes(swap.used_bytes)} / ${formatBytes(swap.total_bytes)}</div></div>
+          <div class="card"><div class="label">Lecture Disque</div><div class="value">${formatRate(io.read_bytes_per_sec)}</div></div>
+          <div class="card"><div class="label">Écriture Disque</div><div class="value">${formatRate(io.write_bytes_per_sec)}</div></div>
+        </div>
+        <div class="section-title">Partitions</div>
+        ${parts || "<p>Aucune partition détectée.</p>"}
+      `;
+    }
+
+    function renderNetwork(d) {
+      const items = (d.interfaces || []).map((nic) => {
+        const ips = (nic.addresses || [])
+          .filter((a) => String(a.family).includes("AF_INET") || String(a.family) === "2")
+          .map((a) => a.address)
+          .join(", ") || "Aucune IP";
+
+        return `
+          <div class="box">
+            <strong>${nic.name}</strong> — ${nic.is_up ? "Actif" : "Inactif"}<br />
+            <span class="label">IP : ${ips}</span><br />
+            TX : ${formatRate(nic.tx_bytes_per_sec)} | RX : ${formatRate(nic.rx_bytes_per_sec)}
+          </div>
+        `;
+      }).join("");
+
+      document.getElementById("content").innerHTML = items || "<p>Aucune interface.</p>";
+    }
+
+    function renderProcesses(d) {
+      const rows = (d.processes || []).map((p) => `
+        <tr>
+          <td>${p.pid}</td>
+          <td><strong>${p.name}</strong></td>
+          <td>${p.username}</td>
+          <td>${p.cpu_percent}%</td>
+          <td>${p.memory_percent}% (${formatBytes(p.rss_bytes)})</td>
+        </tr>
+      `).join("");
+
+      document.getElementById("content").innerHTML = `
+        <div class="label">Top ${d.processes?.length || 0} sur ${d.total || 0} processus (triés par CPU)</div>
+        <table>
+          <thead>
+            <tr><th>PID</th><th>Nom</th><th>User</th><th>CPU</th><th>RAM</th></tr>
+          </thead>
+          <tbody>${rows}</tbody>
+        </table>
+      `;
+    }
+
+    function renderSensors(d) {
+      const temps = (d.temperatures || []).map((t) =>
+        `<div class="box"><strong>${t.label}</strong> <span class="label">(${t.chip})</span> : <strong>${t.current_c}°C</strong></div>`
+      ).join("");
+
+      const fans = (d.fans || []).map((f) =>
+        `<div class="box"><strong>${f.label}</strong> <span class="label">(${f.chip})</span> : <strong>${f.rpm} RPM</strong></div>`
+      ).join("");
+
+      const bat = d.battery
+        ? `<div class="box">Batterie : <strong>${d.battery.percent}%</strong> (${d.battery.power_plugged ? "Branché" : "Sur batterie"})</div>`
+        : `<div class="box"><span class="label">Batterie : non détectée</span></div>`;
+
+      const users = (d.users || []).map((u) =>
+        `<div class="box"><strong>${u.name}</strong> <span class="label">(${u.terminal} · ${u.host})</span></div>`
+      ).join("");
+
+      document.getElementById("content").innerHTML = `
+        <div class="box">Uptime : <strong>${formatUptime(d.uptime_seconds)}</strong></div>
+        ${bat}
+        <div class="section-title">Températures</div>
+        ${temps || `<div class="box"><span class="label">Aucun capteur de température exposé</span></div>`}
+        <div class="section-title">Ventilateurs</div>
+        ${fans || `<div class="box"><span class="label">Aucun ventilateur exposé</span></div>`}
+        <div class="section-title">Utilisateurs connectés</div>
+        ${users || `<div class="box"><span class="label">Aucune session active</span></div>`}
+      `;
+    }
+
+    async function refresh() {
+      const res = await fetch(ENDPOINTS[currentTab]);
+      const data = await res.json();
+
+      if (currentTab === "overview") renderOverview(data);
+      else if (currentTab === "cpu") renderCpu(data);
+      else if (currentTab === "memory-disk") renderMemoryDisk(data);
+      else if (currentTab === "network") renderNetwork(data);
+      else if (currentTab === "processes") renderProcesses(data);
+      else if (currentTab === "sensors") renderSensors(data);
+    }
+
+    document.querySelectorAll(".tab-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".tab-btn").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        currentTab = btn.dataset.tab;
+        refresh();
+      });
+    });
+
+    refresh();
+    setInterval(refresh, 2500);
+  </script>
+</body>
+</html>
