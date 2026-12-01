@@ -295,15 +295,22 @@
 
     async function refresh() {
       const tab = currentTab;                 // capturé AVANT le await
+      let data;
       try {
         const res = await fetch(ENDPOINTS[tab]);
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const data = await res.json();
-        if (tab !== currentTab) return;       // l'onglet a changé pendant la requête
+        data = await res.json();
+      } catch (err) {
+        setStatus(false);
+        return;
+      }
+      if (tab !== currentTab) return;         // l'onglet a changé pendant la requête
+      try {
         RENDERERS[tab](data);
         setStatus(true);
       } catch (err) {
-        setStatus(false);
+        console.error("Erreur d'affichage :", err);
+        document.getElementById("status").textContent = "⚠ Erreur d'affichage";
       }
     }
 

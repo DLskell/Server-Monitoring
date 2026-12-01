@@ -1,4 +1,3 @@
-import json
 import subprocess
 import time
 import psutil
@@ -6,13 +5,11 @@ import psutil
 _SESSIONS_CACHE: dict = {"t": 0.0, "data": []}
 _SESSIONS_TTL = 5.0  # secondes
 
-
 def _loginctl(*args: str) -> str:
     return subprocess.run(
         ["loginctl", *args, "--no-pager"],
         capture_output=True, text=True, timeout=2, check=True,
     ).stdout
-
 
 def _session_kind(props: dict) -> str:
     if props.get("Remote") == "yes" or props.get("Service") == "sshd":
@@ -22,7 +19,6 @@ def _session_kind(props: dict) -> str:
     if props.get("Type") == "tty":
         return "Console"
     return "Autre"
-
 
 def _logind_sessions() -> list[dict]:
     """Sessions ouvertes selon systemd-logind, avec leur type (mises en cache 5 s)."""
