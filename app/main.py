@@ -50,5 +50,10 @@ app.include_router(sensors.router)
 
 
 @app.get("/", include_in_schema=False)
-def dashboard() -> FileResponse:
-    return FileResponse(STATIC_DIR / "index.html")
+def home() -> FileResponse:
+    return FileResponse(STATIC_DIR / "home.html")
+
+
+@app.get("/monitor", include_in_schema=False)
+def monitor() -> FileResponse:
+    return FileResponse(STATIC_DIR / "monitor.html")
