@@ -11,7 +11,10 @@ class SystemCollector:
         self._last_disk_time = time.monotonic()
 
     def get_cpu_tab(self) -> dict:
-        freq = psutil.cpu_freq()
+        try:
+            freq = psutil.cpu_freq()
+        except (OSError, NotImplementedError):
+            freq = None
         times_pct = psutil.cpu_times_percent(interval=None)
         return {
             "total_percent": psutil.cpu_percent(interval=None, percpu=False),
@@ -33,6 +36,8 @@ class SystemCollector:
 
         interfaces = []
         for nic_name, counters in current_nic.items():
+            if nic_name == "lo" or nic_name.startswith(("veth", "docker", "br-")):
+                continue
             prev = self._last_net_per_nic.get(nic_name)
             tx_bps = (counters.bytes_sent - prev.bytes_sent) / dt if prev else 0.0
             rx_bps = (counters.bytes_recv - prev.bytes_recv) / dt if prev else 0.0
@@ -40,7 +45,7 @@ class SystemCollector:
             nic_stat = stats.get(nic_name)
             nic_addrs = [
                 {
-                    "family": str(a.family),
+                    "family": getattr(a.family, "name", str(a.family)),
                     "address": a.address,
                     "netmask": a.netmask,
                 }
@@ -108,6 +113,8 @@ class SystemCollector:
 
         partitions = []
         for part in psutil.disk_partitions(all=False):
+            if part.fstype == "squashfs" or part.mountpoint.startswith(("/snap", "/var/snap")):
+                continue
             try:
                 usage = psutil.disk_usage(part.mountpoint)
                 partitions.append({

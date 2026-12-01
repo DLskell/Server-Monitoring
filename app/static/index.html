@@ -16,10 +16,14 @@
       display: flex;
       gap: 8px;
       margin-bottom: 16px;
-      flex-wrap: wrap;
+      flex-wrap: nowrap;
+      overflow-x: auto;
     }
     .tab-btn {
-      padding: 10px 14px;
+      padding: 12px 16px;
+      min-height: 44px;
+      white-space: nowrap;
+      flex: 0 0 auto;
       border: 1px solid #2d3340;
       background: #1b202b;
       color: #f3f4f6;
@@ -80,6 +84,7 @@
 </head>
 <body>
   <h2>Server Monitor</h2>
+  <div id="status" class="label"></div>
 
   <div class="tabs">
     <button class="tab-btn active" data-tab="overview">Résumé</button>
@@ -124,6 +129,12 @@
       return `${j}j ${h}h ${m}m`;
     }
 
+    function esc(v) {
+      return String(v ?? "").replace(/[&<>"']/g, (c) => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+      }[c]));
+    }
+
     function renderOverview(d) {
       document.getElementById("content").innerHTML = `
         <div class="grid">
@@ -145,7 +156,7 @@
       document.getElementById("content").innerHTML = `
         <div class="grid">
           <div class="card"><div class="label">CPU Global</div><div class="value">${d.total_percent}%</div></div>
-          <div class="card"><div class="label">Fréquence</div><div class="value">${Math.round(d.freq_mhz || 0)} MHz</div></div>
+          <div class="card"><div class="label">Fréquence</div><div class="value">${d.freq_mhz ? Math.round(d.freq_mhz) + " MHz" : "—"}</div></div>
           <div class="card"><div class="label">Cœurs</div><div class="value">${d.logical_cores} log. / ${d.physical_cores} phys.</div></div>
           <div class="card"><div class="label">Load (1m)</div><div class="value">${(d.load_avg?.[0] ?? 0).toFixed(2)}</div></div>
         </div>
@@ -159,7 +170,7 @@
       const io = d.disk_io || {};
       const parts = (d.partitions || []).map((p) => `
         <div class="box">
-          <strong>${p.mountpoint}</strong> <span class="label">(${p.device} · ${p.fstype})</span><br />
+          <strong>${esc(p.mountpoint)}</strong> <span class="label">(${esc(p.device)} · ${esc(p.fstype)})</span><br />
           Utilisation : <strong>${p.percent}%</strong> — ${formatBytes(p.used_bytes)} / ${formatBytes(p.total_bytes)} (Libre : ${formatBytes(p.free_bytes)})
         </div>
       `).join("");
@@ -179,13 +190,13 @@
     function renderNetwork(d) {
       const items = (d.interfaces || []).map((nic) => {
         const ips = (nic.addresses || [])
-          .filter((a) => String(a.family).includes("AF_INET") || String(a.family) === "2")
-          .map((a) => a.address)
+          .filter((a) => a.family === "AF_INET")
+          .map((a) => esc(a.address))
           .join(", ") || "Aucune IP";
 
         return `
           <div class="box">
-            <strong>${nic.name}</strong> — ${nic.is_up ? "Actif" : "Inactif"}<br />
+            <strong>${esc(nic.name)}</strong> — ${nic.is_up ? "Actif" : "Inactif"}<br />
             <span class="label">IP : ${ips}</span><br />
             TX : ${formatRate(nic.tx_bytes_per_sec)} | RX : ${formatRate(nic.rx_bytes_per_sec)}
           </div>
@@ -199,8 +210,8 @@
       const rows = (d.processes || []).map((p) => `
         <tr>
           <td>${p.pid}</td>
-          <td><strong>${p.name}</strong></td>
-          <td>${p.username}</td>
+          <td><strong>${esc(p.name)}</strong></td>
+          <td>${esc(p.username)}</td>
           <td>${p.cpu_percent}%</td>
           <td>${p.memory_percent}% (${formatBytes(p.rss_bytes)})</td>
         </tr>
@@ -208,22 +219,24 @@
 
       document.getElementById("content").innerHTML = `
         <div class="label">Top ${d.processes?.length || 0} sur ${d.total || 0} processus (triés par CPU)</div>
-        <table>
-          <thead>
-            <tr><th>PID</th><th>Nom</th><th>User</th><th>CPU</th><th>RAM</th></tr>
-          </thead>
-          <tbody>${rows}</tbody>
-        </table>
+        <div style="overflow-x: auto;">
+          <table>
+            <thead>
+              <tr><th>PID</th><th>Nom</th><th>User</th><th>CPU</th><th>RAM</th></tr>
+            </thead>
+            <tbody>${rows}</tbody>
+          </table>
+        </div>
       `;
     }
 
     function renderSensors(d) {
       const temps = (d.temperatures || []).map((t) =>
-        `<div class="box"><strong>${t.label}</strong> <span class="label">(${t.chip})</span> : <strong>${t.current_c}°C</strong></div>`
+        `<div class="box"><strong>${esc(t.label)}</strong> <span class="label">(${esc(t.chip)})</span> : <strong>${t.current_c}°C</strong></div>`
       ).join("");
 
       const fans = (d.fans || []).map((f) =>
-        `<div class="box"><strong>${f.label}</strong> <span class="label">(${f.chip})</span> : <strong>${f.rpm} RPM</strong></div>`
+        `<div class="box"><strong>${esc(f.label)}</strong> <span class="label">(${esc(f.chip)})</span> : <strong>${f.rpm} RPM</strong></div>`
       ).join("");
 
       const bat = d.battery
@@ -231,7 +244,7 @@
         : `<div class="box"><span class="label">Batterie : non détectée</span></div>`;
 
       const users = (d.users || []).map((u) =>
-        `<div class="box"><strong>${u.name}</strong> <span class="label">(${u.terminal} · ${u.host})</span></div>`
+        `<div class="box"><strong>${esc(u.name)}</strong> <span class="label">(${esc(u.terminal)} · ${esc(u.host)})</span></div>`
       ).join("");
 
       document.getElementById("content").innerHTML = `
@@ -246,16 +259,49 @@
       `;
     }
 
-    async function refresh() {
-      const res = await fetch(ENDPOINTS[currentTab]);
-      const data = await res.json();
+    const RENDERERS = {
+      "overview": renderOverview,
+      "cpu": renderCpu,
+      "memory-disk": renderMemoryDisk,
+      "network": renderNetwork,
+      "processes": renderProcesses,
+      "sensors": renderSensors,
+    };
 
-      if (currentTab === "overview") renderOverview(data);
-      else if (currentTab === "cpu") renderCpu(data);
-      else if (currentTab === "memory-disk") renderMemoryDisk(data);
-      else if (currentTab === "network") renderNetwork(data);
-      else if (currentTab === "processes") renderProcesses(data);
-      else if (currentTab === "sensors") renderSensors(data);
+    let timer = null;
+    let loopId = 0;
+
+    function setStatus(ok) {
+      const el = document.getElementById("status");
+      el.textContent = ok
+        ? `Mis à jour à ${new Date().toLocaleTimeString("fr-FR")}`
+        : "⚠ Connexion perdue";
+      el.style.color = ok ? "#9ca3af" : "#f87171";
+    }
+
+    async function refresh() {
+      const tab = currentTab;                 // capturé AVANT le await
+      try {
+        const res = await fetch(ENDPOINTS[tab]);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        if (tab !== currentTab) return;       // l'onglet a changé pendant la requête
+        RENDERERS[tab](data);
+        setStatus(true);
+      } catch (err) {
+        setStatus(false);
+      }
+    }
+
+    async function loop() {
+      const id = ++loopId;
+      await refresh();
+      if (id === loopId) timer = setTimeout(loop, 2500);
+    }
+
+    function stopLoop() {
+      loopId++;
+      clearTimeout(timer);
     }
 
     document.querySelectorAll(".tab-btn").forEach((btn) => {
@@ -263,12 +309,16 @@
         document.querySelectorAll(".tab-btn").forEach((b) => b.classList.remove("active"));
         btn.classList.add("active");
         currentTab = btn.dataset.tab;
-        refresh();
+        stopLoop();
+        loop();
       });
     });
 
-    refresh();
-    setInterval(refresh, 2500);
+    loop();
+    document.addEventListener("visibilitychange", () => {
+      stopLoop();
+      if (!document.hidden) loop();   // pause quand l'app est en arrière-plan
+    });
   </script>
 </body>
 </html>
