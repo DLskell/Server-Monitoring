@@ -1,6 +1,93 @@
+import json
+import subprocess
 import time
 import psutil
 
+_SESSIONS_CACHE: dict = {"t": 0.0, "data": []}
+_SESSIONS_TTL = 5.0  # secondes
+
+
+def _loginctl(*args: str) -> str:
+    return subprocess.run(
+        ["loginctl", *args, "--no-pager"],
+        capture_output=True, text=True, timeout=2, check=True,
+    ).stdout
+
+
+def _session_kind(props: dict) -> str:
+    if props.get("Remote") == "yes" or props.get("Service") == "sshd":
+        return "SSH"
+    if props.get("Type") in ("wayland", "x11", "mir"):
+        return "Graphique"
+    if props.get("Type") == "tty":
+        return "Console"
+    return "Autre"
+
+
+def _logind_sessions() -> list[dict]:
+    """Sessions ouvertes selon systemd-logind, avec leur type (mises en cache 5 s)."""
+    now = time.monotonic()
+    if now - _SESSIONS_CACHE["t"] < _SESSIONS_TTL:
+        return _SESSIONS_CACHE["data"]
+
+    try:
+        out = _loginctl("list-sessions", "--no-legend")
+    except (OSError, subprocess.SubprocessError):
+        return []
+
+    sessions = []
+    for line in out.splitlines():
+        parts = line.split()
+        if len(parts) < 3:
+            continue
+
+        props: dict = {}
+        try:
+            detail = _loginctl(
+                "show-session", parts[0],
+                "-p", "Type", "-p", "Service", "-p", "Remote", "-p", "RemoteHost",
+            )
+            for row in detail.splitlines():
+                key, _, value = row.partition("=")
+                props[key] = value
+        except (OSError, subprocess.SubprocessError):
+            pass
+
+        tty = next((p for p in parts[3:] if p.startswith(("tty", "pts"))), None)
+        seat = next((p for p in parts[3:] if p.startswith("seat")), None)
+        sessions.append({
+            "user": parts[2],
+            "tty": tty,
+            "seat": seat,
+            "kind": _session_kind(props),
+            "remote_host": props.get("RemoteHost") or None,
+        })
+
+    _SESSIONS_CACHE["t"] = now
+    _SESSIONS_CACHE["data"] = sessions
+    return sessions
+
+CHIP_NAMES = {
+    "k10temp": "CPU AMD",
+    "coretemp": "CPU Intel",
+    "amdgpu": "GPU AMD",
+    "nvme": "SSD NVMe",
+    "acpitz": "Carte mère (ACPI)",
+    "cpu_thermal": "CPU (ARM)",
+}
+
+LABEL_NAMES = {
+    "tctl": "Température CPU",
+    "tdie": "Température puce CPU",
+    "package id 0": "Température CPU",
+    "edge": "Puce graphique",
+    "junction": "Point chaud GPU",
+    "mem": "Mémoire GPU",
+    "composite": "Température SSD",
+    "sensor 1": "Capteur SSD 1",
+    "sensor 2": "Capteur SSD 2",
+    "acpitz": "Zone thermique générale",
+}
 
 class SystemCollector:
     def __init__(self) -> None:
@@ -9,6 +96,31 @@ class SystemCollector:
         self._last_net_time = time.monotonic()
         self._last_disk_io = psutil.disk_io_counters(perdisk=False)
         self._last_disk_time = time.monotonic()
+
+    def _get_users(self) -> list[dict]:
+        sessions = [s for s in _logind_sessions() if s.get("user") and s.get("user") != "gdm"]
+        if sessions:
+            return [
+                {
+                    "name": s["user"],
+                    "terminal": s.get("tty") or s.get("seat") or "-",
+                    "host": s.get("remote_host") or "local",
+                    "session_type": s.get("kind", "Autre"),
+                    "started": None,
+                }
+                for s in sessions
+            ]
+        # Repli si loginctl est indisponible
+        return [
+            {
+                "name": u.name,
+                "terminal": u.terminal or "-",
+                "host": u.host or "local",
+                "session_type": "Inconnu",
+                "started": u.started,
+            }
+            for u in psutil.users()
+        ]
 
     def get_cpu_tab(self) -> dict:
         try:
@@ -91,7 +203,7 @@ class SystemCollector:
             "load_15m": round(load_15m, 2),
             "uptime_seconds": int(uptime_sec),
             "process_count": len(psutil.pids()),
-            "users_count": len(psutil.users()),
+            "users_count": len(self._get_users()),
         }
 
     def get_memory_disk_tab(self) -> dict:
@@ -186,9 +298,12 @@ class SystemCollector:
             temps = psutil.sensors_temperatures() or {}
             for chip, entries in temps.items():
                 for item in entries:
+                    raw_label = item.label or chip
                     temps_out.append({
                         "chip": chip,
-                        "label": item.label or chip,
+                        "label": raw_label,
+                        "group": CHIP_NAMES.get(chip, chip),
+                        "name": LABEL_NAMES.get(raw_label.lower(), raw_label),
                         "current_c": item.current,
                         "high_c": item.high,
                         "critical_c": item.critical,
@@ -221,15 +336,7 @@ class SystemCollector:
         except (AttributeError, NotImplementedError, OSError):
             pass
 
-        users_out = [
-            {
-                "name": u.name,
-                "terminal": u.terminal or "-",
-                "host": u.host or "local",
-                "started": u.started,
-            }
-            for u in psutil.users()
-        ]
+        users_out = self._get_users()
 
         return {
             "boot_time": psutil.boot_time(),

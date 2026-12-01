@@ -80,6 +80,19 @@
       font-size: 15px;
       color: #d1d5db;
     }
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 600;
+      background: #2d3340;
+      color: #d1d5db;
+    }
+    .badge.ssh {
+      background: #7c2d12;
+      color: #fed7aa;
+    }
   </style>
 </head>
 <body>
@@ -149,18 +162,19 @@
     }
 
     function renderCpu(d) {
-      const cores = (d.per_cpu_percent || [])
-        .map((v, i) => `<div class="card"><div class="label">Cœur ${i}</div><div class="value">${v}%</div></div>`)
-        .join("");
+      const perCpu = d.per_cpu_percent || [];
+      const maxCore = perCpu.length ? Math.max(...perCpu) : 0;
+      const iowait = d.times_percent?.iowait ?? 0;
 
       document.getElementById("content").innerHTML = `
         <div class="grid">
           <div class="card"><div class="label">CPU Global</div><div class="value">${d.total_percent}%</div></div>
+          <div class="card"><div class="label">Cœur le plus chargé</div><div class="value">${maxCore}%</div></div>
           <div class="card"><div class="label">Fréquence</div><div class="value">${d.freq_mhz ? Math.round(d.freq_mhz) + " MHz" : "—"}</div></div>
           <div class="card"><div class="label">Cœurs</div><div class="value">${d.logical_cores} log. / ${d.physical_cores} phys.</div></div>
-          <div class="card"><div class="label">Load (1m)</div><div class="value">${(d.load_avg?.[0] ?? 0).toFixed(2)}</div></div>
+          <div class="card"><div class="label">Charge système (1 min)</div><div class="value">${(d.load_avg?.[0] ?? 0).toFixed(2)}</div><div class="label">pleine charge = ${d.logical_cores}</div></div>
+          <div class="card"><div class="label">Attente disque</div><div class="value">${iowait}%</div><div class="label">normal : proche de 0 %</div></div>
         </div>
-        <div class="grid">${cores}</div>
       `;
     }
 
@@ -232,7 +246,7 @@
 
     function renderSensors(d) {
       const temps = (d.temperatures || []).map((t) =>
-        `<div class="box"><strong>${esc(t.label)}</strong> <span class="label">(${esc(t.chip)})</span> : <strong>${t.current_c}°C</strong></div>`
+                `<div class="box"><strong>${esc(t.name)}</strong> <span class="label">(${esc(t.group)} · ${esc(t.label)})</span> : <strong>${t.current_c}°C</strong></div>`
       ).join("");
 
       const fans = (d.fans || []).map((f) =>
@@ -244,7 +258,7 @@
         : `<div class="box"><span class="label">Batterie : non détectée</span></div>`;
 
       const users = (d.users || []).map((u) =>
-        `<div class="box"><strong>${esc(u.name)}</strong> <span class="label">(${esc(u.terminal)} · ${esc(u.host)})</span></div>`
+        `<div class="box"><strong>${esc(u.name)}</strong> <span class="badge ${u.session_type === "SSH" ? "ssh" : ""}">${esc(u.session_type || "?")}</span><br /><span class="label">${esc(u.terminal)} · ${esc(u.host)}</span></div>`
       ).join("");
 
       document.getElementById("content").innerHTML = `
