@@ -5,111 +5,741 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Server Monitor</title>
   <style>
+    :root {
+      --bg-outer: #141518;
+      --bg-shell: #f2f5fa;
+      --bg-sidebar: #1b2541;
+      --sidebar-pill: #dce8ff;
+      --text-main: #182032;
+      --text-muted: #5e6a82;
+      --radius-shell: 28px;
+      --radius-card: 22px;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
     body {
-      font-family: system-ui, sans-serif;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, system-ui, sans-serif;
       margin: 0;
-      padding: 16px;
-      background: #111318;
-      color: #f3f4f6;
-    }
-    .tabs {
+      padding: 18px;
+      background: var(--bg-outer);
+      color: var(--text-main);
+      min-height: 100vh;
       display: flex;
-      gap: 8px;
-      margin-bottom: 16px;
-      flex-wrap: nowrap;
-      overflow-x: auto;
+      justify-content: center;
+      align-items: stretch;
     }
-    .tab-btn {
-      padding: 12px 16px;
-      min-height: 44px;
-      white-space: nowrap;
-      flex: 0 0 auto;
-      border: 1px solid #2d3340;
-      background: #1b202b;
-      color: #f3f4f6;
-      border-radius: 8px;
+
+    /* Conteneur principal clair */
+    .app-shell {
+      background: var(--bg-shell);
+      border-radius: var(--radius-shell);
+      width: 100%;
+      max-width: 1280px;
+      padding: 18px;
+      display: flex;
+      gap: 24px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+    }
+
+    /* Barre latérale gauche bleu nuit */
+    .sidebar {
+      background: var(--bg-sidebar);
+      border-radius: 36px;
+      width: 78px;
+      padding: 14px 12px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      flex-shrink: 0;
+      transition: width 0.25s cubic-bezier(0.2, 0.8, 0.2, 1);
+      overflow: hidden;
+    }
+
+    .sidebar:hover,
+    .sidebar.expanded {
+      width: 215px;
+    }
+
+    .nav-group {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .nav-item {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      background: transparent;
+      border: none;
+      padding: 0;
       cursor: pointer;
+      color: #cbd5e1;
       font-size: 14px;
+      font-weight: 500;
+      text-decoration: none;
+      text-align: left;
+      width: 100%;
+      border-radius: 16px;
+      transition: color 0.15s ease;
     }
-    .tab-btn.active {
-      background: #2563eb;
-      border-color: #2563eb;
+
+    .nav-item:hover {
+      color: #ffffff;
+    }
+
+    .nav-icon-box {
+      width: 52px;
+      height: 52px;
+      border-radius: 16px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      background: rgba(255, 255, 255, 0.03);
+      color: #94a3b8;
+      transition: all 0.2s ease;
+    }
+
+    .nav-item:hover .nav-icon-box {
+      background: rgba(255, 255, 255, 0.1);
+      color: #ffffff;
+    }
+
+    .nav-item.brand .nav-icon-box {
+      background: var(--sidebar-pill);
+      color: #1d4ed8;
+      border-color: transparent;
+    }
+
+    .nav-item.active .nav-icon-box {
+      background: var(--sidebar-pill);
+      color: #1d4ed8;
+      border-color: transparent;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+    }
+
+    .nav-item.active .nav-label {
+      color: #60a5fa;
       font-weight: 600;
     }
-    .grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(155px, 1fr));
-      gap: 12px;
-      margin-bottom: 16px;
+
+    .nav-label {
+      white-space: nowrap;
+      opacity: 0.92;
     }
-    .card, .box {
-      background: #1b202b;
-      border: 1px solid #2a303c;
-      border-radius: 10px;
-      padding: 14px;
+
+    .sidebar-footer {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      padding: 12px 18px 8px;
+      white-space: nowrap;
+    }
+
+    .status-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: #4ade80;
+      flex-shrink: 0;
+      box-shadow: 0 0 8px rgba(74, 222, 128, 0.6);
+    }
+
+    .status-dot.offline {
+      background: #f87171;
+      box-shadow: 0 0 8px rgba(248, 113, 113, 0.6);
+    }
+
+    .status-text {
+      font-size: 13px;
+      font-weight: 500;
+      color: #4ade80;
+    }
+
+    .status-text.offline {
+      color: #f87171;
+    }
+
+    /* Zone principale */
+    .main-area {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      padding: 6px 8px 6px 0;
+      min-width: 0;
+    }
+
+    .top-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      margin-bottom: 18px;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .page-title {
+      margin: 0;
+      font-size: 24px;
+      font-weight: 600;
+      color: var(--text-main);
+      letter-spacing: -0.02em;
+    }
+
+    .last-updated {
+      font-size: 13px;
+      color: var(--text-muted);
+    }
+
+    /* Grilles Overview */
+    .hero-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 18px;
+      margin-bottom: 18px;
+    }
+
+    .sub-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 18px;
+    }
+
+    /* Cartes pastel avec jauge circulaire */
+    .gauge-card {
+      border-radius: var(--radius-card);
+      padding: 20px 22px 24px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      position: relative;
+      min-width: 0;
+    }
+
+    .gauge-card.cpu {
+      background: #e1edff;
+      --ring-track: #c4dafc;
+      --ring-fill: #1b43b8;
+      --title-color: #1b43b8;
+    }
+
+    .gauge-card.ram {
+      background: #ede1ff;
+      --ring-track: #d9c3fc;
+      --ring-fill: #5a18b8;
+      --title-color: #5a18b8;
+    }
+
+    .gauge-card.disk {
+      background: #ffe8d1;
+      --ring-track: #f9d1aa;
+      --ring-fill: #9c2b08;
+      --title-color: #9c2b08;
+    }
+
+    .pill-wrap {
+      width: 100%;
+      display: flex;
+      justify-content: flex-start;
+      margin-bottom: 8px;
+    }
+
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 12px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 500;
+      background: #ffffff;
+      color: #166534;
+      white-space: nowrap;
+    }
+
+    .status-pill.soft-green {
+      background: #dcfce7;
+      color: #166534;
+    }
+
+    .status-pill.warn {
+      background: #fef3c7;
+      color: #92400e;
+    }
+
+    .status-pill.crit {
+      background: #fee2e2;
+      color: #991b1b;
+    }
+
+    .status-pill::before {
+      content: "";
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: currentColor;
+    }
+
+    .ring-wrapper {
+      position: relative;
+      width: 154px;
+      height: 154px;
+      margin: 6px 0 16px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .ring-svg {
+      width: 154px;
+      height: 154px;
+      transform: rotate(-90deg);
+    }
+
+    .ring-track {
+      fill: none;
+      stroke: var(--ring-track);
+      stroke-width: 12;
+    }
+
+    .ring-progress {
+      fill: none;
+      stroke: var(--ring-fill);
+      stroke-width: 12;
+      stroke-linecap: round;
+      transition: stroke-dashoffset 0.5s ease;
+    }
+
+    .ring-value {
+      position: absolute;
+      font-size: 28px;
+      font-weight: 500;
+      color: var(--text-main);
+      letter-spacing: -0.02em;
+    }
+
+    .gauge-title {
+      font-size: 18px;
+      font-weight: 500;
+      color: var(--title-color);
+      margin-bottom: 4px;
+      text-align: center;
+    }
+
+    .gauge-sub {
+      font-size: 14px;
+      color: #475569;
+      text-align: center;
+    }
+
+    /* Cartes blanches du bas */
+    .info-card {
+      background: #ffffff;
+      border-radius: var(--radius-card);
+      padding: 20px 24px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      min-height: 138px;
+      min-width: 0;
+    }
+
+    .info-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
       margin-bottom: 10px;
     }
-    .label {
-      font-size: 12px;
-      color: #9ca3af;
+
+    .info-title {
+      font-size: 16px;
+      color: var(--text-muted);
+      font-weight: 400;
+    }
+
+    .info-value {
+      font-size: 30px;
+      font-weight: 500;
+      color: var(--text-main);
+      letter-spacing: -0.02em;
       margin-bottom: 6px;
     }
-    .value {
-      font-size: 19px;
-      font-weight: 700;
+
+    .info-sub {
+      font-size: 14px;
+      color: var(--text-muted);
     }
+
+    /* Autres onglets */
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 14px;
+      margin-bottom: 16px;
+    }
+
+    .card, .box {
+      background: #ffffff;
+      border-radius: 18px;
+      padding: 16px 18px;
+      margin-bottom: 10px;
+      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.03);
+    }
+
+    .label {
+      font-size: 13px;
+      color: var(--text-muted);
+      margin-bottom: 6px;
+    }
+
+    .value {
+      font-size: 22px;
+      font-weight: 600;
+      color: var(--text-main);
+    }
+
+    .section-title {
+      margin: 16px 0 8px;
+      font-size: 15px;
+      font-weight: 600;
+      color: var(--text-main);
+    }
+
     table {
       width: 100%;
       border-collapse: collapse;
-      background: #1b202b;
-      border-radius: 10px;
+      background: #ffffff;
+      border-radius: 18px;
       overflow: hidden;
       font-size: 13px;
     }
+
     th, td {
-      padding: 10px;
+      padding: 10px 12px;
       text-align: left;
-      border-bottom: 1px solid #2a303c;
+      border-bottom: 1px solid #eef2f6;
     }
+
     th {
-      color: #9ca3af;
+      color: var(--text-muted);
       font-weight: 600;
+      background: #f8fafc;
     }
-    .section-title {
-      margin: 14px 0 8px;
-      font-size: 15px;
-      color: #d1d5db;
-    }
+
     .badge {
       display: inline-block;
-      padding: 2px 8px;
+      padding: 3px 10px;
       border-radius: 999px;
-      font-size: 11px;
+      font-size: 12px;
       font-weight: 600;
-      background: #2d3340;
-      color: #d1d5db;
+      background: #e2e8f0;
+      color: #334155;
     }
+
     .badge.ssh {
-      background: #7c2d12;
-      color: #fed7aa;
+      background: #ffedd5;
+      color: #9a3412;
+    }
+
+    /* Tablette */
+    @media (max-width: 960px) {
+      .hero-grid, .sub-grid {
+        grid-template-columns: repeat(2, 1fr);
+      }
+      .hero-grid .gauge-card:last-child,
+      .sub-grid .info-card:last-child {
+        grid-column: 1 / -1;
+      }
+    }
+
+    /* Mobile compact : plus de données visibles sans scroller */
+    @media (max-width: 680px) {
+      body {
+        padding: 8px;
+      }
+
+      .app-shell {
+        flex-direction: column;
+        padding: 10px;
+        gap: 12px;
+        border-radius: 22px;
+      }
+
+      .sidebar, .sidebar:hover {
+        width: 100%;
+        flex-direction: row;
+        align-items: center;
+        border-radius: 20px;
+        padding: 6px;
+        overflow: visible;
+      }
+
+      .nav-group {
+        display: grid;
+        grid-template-columns: repeat(7, 1fr);
+        gap: 4px;
+        width: 100%;
+      }
+
+      .nav-item {
+        justify-content: center;
+        gap: 0;
+      }
+
+      .nav-label, .sidebar-footer {
+        display: none;
+      }
+
+      .nav-icon-box {
+        width: 100%;
+        height: 40px;
+        border-radius: 12px;
+      }
+
+      .nav-icon-box svg {
+        width: 18px;
+        height: 18px;
+      }
+
+      .main-area {
+        padding: 0 2px;
+      }
+
+      .top-header {
+        margin-bottom: 10px;
+        gap: 4px;
+      }
+
+      .page-title {
+        font-size: 20px;
+      }
+
+      .last-updated {
+        font-size: 12px;
+      }
+
+      /* 2 colonnes en haut (3e carte pleine largeur) + 2 colonnes en bas */
+      .hero-grid {
+        grid-template-columns: repeat(2, 1fr);
+        gap: 10px;
+        margin-bottom: 10px;
+      }
+
+      .hero-grid .gauge-card:last-child {
+        grid-column: 1 / -1;
+        flex-direction: row;
+        align-items: center;
+        justify-content: space-between;
+        padding: 12px 16px;
+        gap: 12px;
+      }
+
+      .hero-grid .gauge-card:last-child .pill-wrap {
+        width: auto;
+        margin-bottom: 0;
+        order: 3;
+      }
+
+      .hero-grid .gauge-card:last-child .ring-wrapper {
+        width: 72px;
+        height: 72px;
+        margin: 0;
+        flex-shrink: 0;
+      }
+
+      .hero-grid .gauge-card:last-child .ring-svg {
+        width: 72px;
+        height: 72px;
+      }
+
+      .hero-grid .gauge-card:last-child .ring-value {
+        font-size: 15px;
+      }
+
+      .hero-grid .gauge-card:last-child > div:not(.pill-wrap):not(.ring-wrapper) {
+        flex: 1;
+        text-align: left;
+      }
+
+      .hero-grid .gauge-card:last-child .gauge-title,
+      .hero-grid .gauge-card:last-child .gauge-sub {
+        text-align: left;
+      }
+
+      .gauge-card {
+        padding: 10px 10px 12px;
+        border-radius: 18px;
+      }
+
+      .pill-wrap {
+        margin-bottom: 4px;
+      }
+
+      .status-pill {
+        padding: 2px 8px;
+        font-size: 11px;
+        gap: 4px;
+      }
+
+      .ring-wrapper {
+        width: 86px;
+        height: 86px;
+        margin: 2px 0 8px;
+      }
+
+      .ring-svg {
+        width: 86px;
+        height: 86px;
+      }
+
+      .ring-track, .ring-progress {
+        stroke-width: 9;
+      }
+
+      .ring-value {
+        font-size: 17px;
+        font-weight: 600;
+      }
+
+      .gauge-title {
+        font-size: 14px;
+        font-weight: 600;
+        margin-bottom: 2px;
+      }
+
+      .gauge-sub {
+        font-size: 11px;
+        line-height: 1.25;
+      }
+
+      .sub-grid {
+        grid-template-columns: repeat(2, 1fr);
+        gap: 10px;
+      }
+
+      .sub-grid .info-card:last-child {
+        grid-column: 1 / -1;
+        flex-direction: row;
+        align-items: center;
+        justify-content: space-between;
+      }
+
+      .info-card {
+        padding: 12px 14px;
+        border-radius: 18px;
+        min-height: auto;
+      }
+
+      .info-header {
+        margin-bottom: 4px;
+      }
+
+      .info-title {
+        font-size: 13px;
+      }
+
+      .info-value {
+        font-size: 20px;
+        margin-bottom: 2px;
+      }
+
+      .info-sub {
+        font-size: 11px;
+      }
+
+      .grid {
+        grid-template-columns: repeat(2, 1fr);
+        gap: 10px;
+      }
+
+      .card, .box {
+        padding: 12px 14px;
+        border-radius: 16px;
+      }
+
+      .value {
+        font-size: 18px;
+      }
     }
   </style>
 </head>
 <body>
-  <a href="/" style="display:inline-block;padding:8px 0;color:#9ca3af;text-decoration:none;font-size:14px;">Accueil</a>
-  <h2>Server Monitor</h2>
-  <div id="status" class="label"></div>
+  <div class="app-shell">
+    <!-- Barre latérale -->
+    <aside class="sidebar" id="sidebar">
+      <div class="nav-group">
+        <a href="/" class="nav-item brand" title="Accueil">
+          <div class="nav-icon-box">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+          </div>
+          <span class="nav-label">Server Monitor</span>
+        </a>
 
-  <div class="tabs">
-    <button class="tab-btn active" data-tab="overview">Résumé</button>
-    <button class="tab-btn" data-tab="cpu">CPU</button>
-    <button class="tab-btn" data-tab="memory-disk">RAM & Disque</button>
-    <button class="tab-btn" data-tab="network">Réseau</button>
-    <button class="tab-btn" data-tab="processes">Processus</button>
-    <button class="tab-btn" data-tab="sensors">Capteurs</button>
+        <button class="nav-item active" data-tab="overview" data-title="Résumé" title="Résumé">
+          <div class="nav-icon-box">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="7" height="9" x="3" y="3" rx="1"/><rect width="7" height="5" x="14" y="3" rx="1"/><rect width="7" height="9" x="14" y="12" rx="1"/><rect width="7" height="5" x="3" y="16" rx="1"/></svg>
+          </div>
+          <span class="nav-label">Résumé</span>
+        </button>
+
+        <button class="nav-item" data-tab="cpu" data-title="CPU" title="CPU">
+          <div class="nav-icon-box">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="16" height="16" x="4" y="4" rx="2"/><rect width="6" height="6" x="9" y="9" rx="1"/><path d="M15 2v2M15 20v2M2 15h2M2 9h2M20 15h2M20 9h2M9 2v2M9 20v2"/></svg>
+          </div>
+          <span class="nav-label">CPU</span>
+        </button>
+
+        <button class="nav-item" data-tab="memory-disk" data-title="RAM & Disque" title="RAM & Disque">
+          <div class="nav-icon-box">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5V19A9 3 0 0 0 21 19V5"/><path d="M3 12A9 3 0 0 0 21 12"/></svg>
+          </div>
+          <span class="nav-label">RAM & Disque</span>
+        </button>
+
+        <button class="nav-item" data-tab="network" data-title="Réseau" title="Réseau">
+          <div class="nav-icon-box">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></svg>
+          </div>
+          <span class="nav-label">Réseau</span>
+        </button>
+
+        <button class="nav-item" data-tab="processes" data-title="Processus" title="Processus">
+          <div class="nav-icon-box">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="8" x2="21" y1="6" y2="6"/><line x1="8" x2="21" y1="12" y2="12"/><line x1="8" x2="21" y1="18" y2="18"/><line x1="3" x2="3.01" y1="6" y2="6"/><line x1="3" x2="3.01" y1="12" y2="12"/><line x1="3" x2="3.01" y1="18" y2="18"/></svg>
+          </div>
+          <span class="nav-label">Processus</span>
+        </button>
+
+        <button class="nav-item" data-tab="sensors" data-title="Capteurs" title="Capteurs">
+          <div class="nav-icon-box">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
+          </div>
+          <span class="nav-label">Capteurs</span>
+        </button>
+      </div>
+
+      <div class="sidebar-footer">
+        <span class="status-dot" id="connDot"></span>
+        <span class="status-text" id="connText">En ligne</span>
+      </div>
+    </aside>
+
+    <!-- Contenu principal -->
+    <main class="main-area">
+      <header class="top-header">
+        <h1 class="page-title" id="pageTitle">Résumé</h1>
+        <div id="status" class="last-updated">Chargement...</div>
+      </header>
+
+      <div id="content">Chargement...</div>
+    </main>
   </div>
-
-  <div id="content">Chargement...</div>
 
   <script>
     const ENDPOINTS = {
@@ -149,15 +779,102 @@
       }[c]));
     }
 
+    function getStatusInfo(percent, soft = false) {
+      const val = Number(percent) || 0;
+      if (val >= 90) return { label: "Critique", cls: "crit" };
+      if (val >= 75) return { label: "Élevé", cls: "warn" };
+      return { label: "Normal", cls: soft ? "soft-green" : "" };
+    }
+
+    function buildGaugeCard({ type, title, percent, subtitle }) {
+      const p = Math.max(0, Math.min(100, Number(percent) || 0));
+      const r = 64;
+      const circumference = 2 * Math.PI * r;
+      const effectiveP = p > 0 ? Math.max(p, 1.5) : 0;
+      const offset = circumference - (effectiveP / 100) * circumference;
+      const st = getStatusInfo(p);
+
+      return `
+        <div class="gauge-card ${type}">
+          <div class="pill-wrap">
+            <span class="status-pill ${st.cls}">${st.label}</span>
+          </div>
+          <div class="ring-wrapper">
+            <svg class="ring-svg" viewBox="0 0 154 154">
+              <circle class="ring-track" cx="77" cy="77" r="${r}"></circle>
+              <circle class="ring-progress" cx="77" cy="77" r="${r}"
+                stroke-dasharray="${circumference.toFixed(2)}"
+                stroke-dashoffset="${offset.toFixed(2)}"></circle>
+            </svg>
+            <div class="ring-value">${p}%</div>
+          </div>
+          <div>
+            <div class="gauge-title">${title}</div>
+            <div class="gauge-sub">${subtitle}</div>
+          </div>
+        </div>
+      `;
+    }
+
     function renderOverview(d) {
+      const loadVal = Number(d.load_1m) || 0;
+      const loadPill = loadVal > 4
+        ? { label: "Élevé", cls: "warn" }
+        : { label: "Normal", cls: "soft-green" };
+
       document.getElementById("content").innerHTML = `
-        <div class="grid">
-          <div class="card"><div class="label">CPU</div><div class="value">${d.cpu_percent}%</div></div>
-          <div class="card"><div class="label">RAM</div><div class="value">${d.ram_percent}%</div><div class="label">${formatBytes(d.ram_used_bytes)} / ${formatBytes(d.ram_total_bytes)}</div></div>
-          <div class="card"><div class="label">Disque (/)</div><div class="value">${d.disk_root_percent}%</div><div class="label">Libre : ${formatBytes(d.disk_root_free_bytes)}</div></div>
-          <div class="card"><div class="label">Charge (1m / 5m / 15m)</div><div class="value">${d.load_1m}</div><div class="label">${d.load_5m} / ${d.load_15m}</div></div>
-          <div class="card"><div class="label">Uptime</div><div class="value">${formatUptime(d.uptime_seconds)}</div></div>
-          <div class="card"><div class="label">Processus / Users</div><div class="value">${d.process_count} / ${d.users_count}</div></div>
+        <div class="hero-grid">
+          ${buildGaugeCard({
+            type: "cpu",
+            title: "CPU",
+            percent: d.cpu_percent ?? 0,
+            subtitle: "Utilisation actuelle"
+          })}
+          ${buildGaugeCard({
+            type: "ram",
+            title: "RAM",
+            percent: d.ram_percent ?? 0,
+            subtitle: `${formatBytes(d.ram_used_bytes)} / ${formatBytes(d.ram_total_bytes)}`
+          })}
+          ${buildGaugeCard({
+            type: "disk",
+            title: "Disque (/)",
+            percent: d.disk_root_percent ?? 0,
+            subtitle: `Libre : ${formatBytes(d.disk_root_free_bytes)}`
+          })}
+        </div>
+
+        <div class="sub-grid">
+          <div class="info-card">
+            <div class="info-header">
+              <span class="info-title">Charge</span>
+              <span class="status-pill ${loadPill.cls}">${loadPill.label}</span>
+            </div>
+            <div>
+              <div class="info-value">${d.load_1m ?? 0}</div>
+              <div class="info-sub">1m ${d.load_1m ?? 0} · 5m ${d.load_5m ?? 0} · 15m ${d.load_15m ?? 0}</div>
+            </div>
+          </div>
+
+          <div class="info-card">
+            <div class="info-header">
+              <span class="info-title">Uptime</span>
+            </div>
+            <div>
+              <div class="info-value">${formatUptime(d.uptime_seconds)}</div>
+              <div class="info-sub">Depuis le dernier démarrage</div>
+            </div>
+          </div>
+
+          <div class="info-card">
+            <div class="info-header">
+              <span class="info-title">Processus</span>
+            </div>
+            <div>
+              <div class="info-value">${d.process_count ?? 0}</div>
+              <div class="info-sub">${d.users_count ?? 0} utilisateur${(d.users_count || 0) > 1 ? "s" : ""} connecté${(d.users_count || 0) > 1 ? "s" : ""}</div>
+            </div>
+          </div>
         </div>
       `;
     }
@@ -247,7 +964,7 @@
 
     function renderSensors(d) {
       const temps = (d.temperatures || []).map((t) =>
-                `<div class="box"><strong>${esc(t.name)}</strong> <span class="label">(${esc(t.group)} · ${esc(t.label)})</span> : <strong>${t.current_c}°C</strong></div>`
+        `<div class="box"><strong>${esc(t.name)}</strong> <span class="label">(${esc(t.group)} · ${esc(t.label)})</span> : <strong>${t.current_c}°C</strong></div>`
       ).join("");
 
       const fans = (d.fans || []).map((f) =>
@@ -288,14 +1005,21 @@
 
     function setStatus(ok) {
       const el = document.getElementById("status");
+      const dot = document.getElementById("connDot");
+      const txt = document.getElementById("connText");
+
       el.textContent = ok
         ? `Mis à jour à ${new Date().toLocaleTimeString("fr-FR")}`
         : "⚠ Connexion perdue";
-      el.style.color = ok ? "#9ca3af" : "#f87171";
+      el.style.color = ok ? "#5e6a82" : "#dc2626";
+
+      dot.classList.toggle("offline", !ok);
+      txt.classList.toggle("offline", !ok);
+      txt.textContent = ok ? "En ligne" : "Hors ligne";
     }
 
     async function refresh() {
-      const tab = currentTab;                 // capturé AVANT le await
+      const tab = currentTab;
       let data;
       try {
         const res = await fetch(ENDPOINTS[tab]);
@@ -305,7 +1029,7 @@
         setStatus(false);
         return;
       }
-      if (tab !== currentTab) return;         // l'onglet a changé pendant la requête
+      if (tab !== currentTab) return;
       try {
         RENDERERS[tab](data);
         setStatus(true);
@@ -326,11 +1050,12 @@
       clearTimeout(timer);
     }
 
-    document.querySelectorAll(".tab-btn").forEach((btn) => {
+    document.querySelectorAll(".nav-item[data-tab]").forEach((btn) => {
       btn.addEventListener("click", () => {
-        document.querySelectorAll(".tab-btn").forEach((b) => b.classList.remove("active"));
+        document.querySelectorAll(".nav-item[data-tab]").forEach((b) => b.classList.remove("active"));
         btn.classList.add("active");
         currentTab = btn.dataset.tab;
+        document.getElementById("pageTitle").textContent = btn.dataset.title;
         stopLoop();
         loop();
       });
@@ -339,7 +1064,7 @@
     loop();
     document.addEventListener("visibilitychange", () => {
       stopLoop();
-      if (!document.hidden) loop();   // pause quand l'app est en arrière-plan
+      if (!document.hidden) loop();
     });
   </script>
 </body>
