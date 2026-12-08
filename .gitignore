@@ -2,3 +2,6 @@
 venv/
 monitor.txt
 app/__pycache__/
+app/budget/__pycache__/
+app/routers/__pycache__/
+data/budget.db
